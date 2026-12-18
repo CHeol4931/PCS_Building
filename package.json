@@ -1,0 +1,10 @@
+{
+  "name": "pcs-building",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@upstash/redis": "^1.41.1",
+    "google-auth-library": "^11.4.1"
+  }
+}

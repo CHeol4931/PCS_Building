@@ -39,6 +39,9 @@ button.sub{background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 2px rgba(255,
 #auth input{font:inherit;font-size:16px;padding:11px 14px;border-radius:12px;border:0;width:min(280px,72vw);margin-bottom:8px;box-sizing:border-box}
 #am{min-height:20px;font-size:13px;color:#ffd0d0;margin:4px 0 10px;text-align:center}
 #ver{position:absolute;right:14px;bottom:10px;font-size:12px;opacity:.65;letter-spacing:.3px}
+.or{font-size:13px;opacity:.7;margin:12px 0 10px}
+#gbtn{min-height:44px;display:flex;justify-content:center;margin-bottom:4px}
+#nickBox{display:flex;flex-direction:column;align-items:center}
 </style>
 </head>
 <body>
@@ -56,7 +59,7 @@ button.sub{background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 2px rgba(255,
 <button id="hm" class="hide" aria-label="홈">🏠</button>
 <div id="dex" class="hide"><h2>도감 <span id="dc"></span></h2><div id="grid"></div><button id="bk">돌아가기</button></div>
 <div id="rank" class="hide"><h2>랭킹</h2><p id="rs"></p><div id="rl"></div><button id="rk">돌아가기</button></div>
-<div id="auth" class="hide"><h2>로그인</h2><input id="ae" type="email" placeholder="이메일" autocomplete="email"><input id="ap" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="current-password"><input id="an" maxlength="8" placeholder="닉네임 (회원가입 때만, 8자 이내)" autocomplete="off"><p id="am"></p><div class="row"><button id="al">로그인</button><button id="as" class="sub">회원가입</button></div><button id="ax" class="sub" style="margin-top:12px;font-size:14px;padding:8px 18px">취소</button></div>
+<div id="auth" class="hide"><h2>로그인</h2><p class="or">구글 계정으로 로그인하면 랭킹에 기록돼요</p><div id="gbtn"></div><div id="nickBox" class="hide"><p class="or">랭킹에 표시할 닉네임을 정해 주세요</p><input id="an" maxlength="8" placeholder="닉네임 (한글·영문·숫자 8자 이내)" autocomplete="off"><button id="ns">닉네임 저장</button></div><p id="am"></p><button id="ax" class="sub" style="margin-top:12px;font-size:14px;padding:8px 18px">취소</button></div>
 </div>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
@@ -69,7 +72,7 @@ addEventListener('resize',fit);fit();
 const yOf=i=>GY-(i+1)*BH+cam;
 function spawn(){const t=stack[stack.length-1];dir=stack.length%2?1:-1;speed=2.2+Math.min(Math.floor(score/5)*0.5,5);cur={w:t.w,x:dir>0?-10:W-t.w+10}}
 function reset(){stack=[{x:(W-BASE)/2,w:BASE,pl:(W-BASE)/2}];debris=[];pops=[];sparks=[];shake=0;flash=0;score=0;combo=0;cam=0;camT=0;spawn()}
-function start(){reset();state='play';document.getElementById('ov').classList.add('hide');document.getElementById('hm').classList.remove('hide')}
+function start(){reset();state='play';startRun();document.getElementById('ov').classList.add('hide');document.getElementById('hm').classList.remove('hide')}
 function over(){
   state='over';
   if(score>best){best=score;try{localStorage.setItem('pcs-best',best)}catch(e){}}
@@ -222,7 +225,7 @@ function loop(){
 let got=[];try{got=JSON.parse(localStorage.getItem('pcs-dex')||'[]')}catch(e){}
 const DEXN=['컴과고 로고','컴퓨터','e스포츠','디자인'],$=id=>document.getElementById(id);
 // 버전 정보: 수정해서 올릴 때마다 여기만 바꾸면 홈 화면에 반영돼요
-const VERSION='v1.0.0',UPDATED='2026.12.18';
+const VERSION='v1.2.0',UPDATED='2026.12.18';
 function goHome(){state='ready';reset();$('ver').textContent=VERSION+' · '+UPDATED;$('t').textContent='PCS 짓기';$('sc').textContent='';
   $('d').innerHTML='터치 또는 스페이스바로 그림 조각을 쌓아요.<br>8층을 쌓으면 그림 하나 완성!<br>완성한 그림은 도감에 모여요.';
   $('b').textContent='게임 시작';$('b2').textContent='도감 '+got.length+'/'+PICS.length;
@@ -234,69 +237,75 @@ function showDex(){state='dex';$('ov').classList.add('hide');$('dex').classList.
     const n=document.createElement('div');n.textContent=ok?DEXN[k]:'???';d.appendChild(c);d.appendChild(n);gr.appendChild(d)})}
 $('b2').addEventListener('click',()=>{if(state==='over')goHome();else showDex()});
 $('hm').addEventListener('click',goHome);$('bk').addEventListener('click',goHome);
-// ===== 랭킹 / 계정 =====
-// 온라인 랭킹(이메일 로그인)을 쓰려면 Firebase 값을 넣으세요.
-//  DB_URL : Realtime Database 주소 (예: https://내프로젝트-default-rtdb.firebaseio.com)
-//  FB_KEY : Firebase 프로젝트 설정 > 일반 > 웹 API 키
-// 둘 중 하나라도 비워두면 이 기기에만 저장되는 랭킹으로 동작해요.
-const DB_URL='',FB_KEY='',ONLINE=!!(DB_URL&&FB_KEY);
-let me=null,pendingSubmit=false;try{me=JSON.parse(localStorage.getItem('pcs-acc')||'null')}catch(e){}
-const saveMe=()=>{try{me?localStorage.setItem('pcs-acc',JSON.stringify(me)):localStorage.removeItem('pcs-acc')}catch(e){}};
+// ===== 랭킹 / 계정 (Vercel 서버) =====
+// 온라인 랭킹을 쓰려면 구글 OAuth 클라이언트 ID를 넣으세요. (Vercel 환경 변수 GOOGLE_CLIENT_ID와 같은 값)
+// 비워두면 이 기기에만 저장되는 랭킹으로 동작해요.
+const GOOGLE_CLIENT_ID='',API='/api',ONLINE=!!GOOGLE_CLIENT_ID;
+let me=null,pendingSubmit=false,runTok=null,gisReady=null;
+try{me=JSON.parse(localStorage.getItem('pcs-session')||'null')}catch(e){}
+const saveMe=()=>{try{me?localStorage.setItem('pcs-session',JSON.stringify(me)):localStorage.removeItem('pcs-session')}catch(e){}};
 function savedName(){try{return localStorage.getItem('pcs-name')||''}catch(e){return ''}}
-const keyOf=n=>n.replace(/[^0-9A-Za-z가-힣 ]/g,'').trim().slice(0,8);
-const errKo=m=>{m=String(m);return /EMAIL_EXISTS/.test(m)?'이미 가입된 이메일이에요':/INVALID_EMAIL|MISSING_EMAIL/.test(m)?'이메일 형식이 올바르지 않아요':/WEAK_PASSWORD|MISSING_PASSWORD/.test(m)?'비밀번호는 6자 이상이어야 해요':/INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_CREDENTIAL/.test(m)?'이메일 또는 비밀번호가 틀렸어요':/TOO_MANY/.test(m)?'시도가 너무 많아요. 잠시 후 다시 해주세요':'문제가 생겼어요. 잠시 후 다시 시도해 주세요'};
-async function J(u,o){const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);try{const r=await fetch(u,Object.assign({signal:c.signal},o)),d=await r.json().catch(()=>null);if(!r.ok)throw new Error((d&&d.error&&(d.error.message||d.error))||'http');return d}finally{clearTimeout(t)}}
-const post=(u,b)=>J(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
-const ID='https://identitytoolkit.googleapis.com/v1/accounts:';
-async function signUp(email,pw,nick){
-  const r=await post(ID+'signUp?key='+FB_KEY,{email,password:pw,returnSecureToken:true});
-  const u=await post(ID+'update?key='+FB_KEY,{idToken:r.idToken,displayName:nick,returnSecureToken:true});
-  return {uid:r.localId,name:nick,email,refresh:u.refreshToken||r.refreshToken}}
-async function signIn(email,pw){
-  const r=await post(ID+'signInWithPassword?key='+FB_KEY,{email,password:pw,returnSecureToken:true});
-  return {uid:r.localId,name:keyOf(r.displayName||email.split('@')[0])||'익명',email,refresh:r.refreshToken}}
-async function idToken(){
-  const r=await J('https://securetoken.googleapis.com/v1/token?key='+FB_KEY,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(me.refresh)});
-  if(r.refresh_token&&r.refresh_token!==me.refresh){me.refresh=r.refresh_token;saveMe()}return r.id_token}
+const keyOf=n=>String(n||'').replace(/[^0-9A-Za-z가-힣 ]/g,'').trim().slice(0,8);
+const ERR={taken:'이미 다른 사람이 쓰는 닉네임이에요',bad_name:'닉네임은 한글·영문·숫자 8자 이내예요',too_fast:'기록이 너무 빨라서 인정되지 않았어요',bad_run:'게임 시작 정보가 없어 등록할 수 없어요. 다시 플레이해 주세요',need_nick:'닉네임을 먼저 정해 주세요',login:'로그인이 만료됐어요. 다시 로그인해 주세요',bad_google_token:'구글 로그인 확인에 실패했어요'};
+const errKo=x=>ERR[x&&x.message]||'문제가 생겼어요. 잠시 후 다시 시도해 주세요';
+async function A(path,body){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+  try{const r=await fetch(API+path,{method:body?'POST':'GET',signal:c.signal,headers:Object.assign({'Content-Type':'application/json'},me&&me.token?{Authorization:'Bearer '+me.token}:{}),body:body?JSON.stringify(body):undefined});
+    const d=await r.json().catch(()=>({}));
+    if(r.status===401&&path!=='/login'){me=null;saveMe();refreshAcc();refreshReg()}
+    if(!r.ok)throw new Error(d.error||'http');return d}finally{clearTimeout(t)}}
+const loadJS=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.async=true;s.onload=ok;s.onerror=()=>no(new Error('sdk'));document.head.appendChild(s)});
+function initGIS(){
+  if(!ONLINE)return Promise.resolve();if(gisReady)return gisReady;
+  gisReady=loadJS('https://accounts.google.com/gsi/client').then(()=>{google.accounts.id.initialize({client_id:GOOGLE_CLIENT_ID,callback:onGoogle,auto_select:false})});
+  gisReady.catch(()=>{gisReady=null});return gisReady}
+async function onGoogle(resp){
+  $('am').textContent='로그인 중...';
+  try{const d=await A('/login',{credential:resp.credential});me={token:d.token,uid:d.uid,name:d.name};saveMe();
+    if(d.needNick){$('am').textContent='';$('gbtn').classList.add('hide');$('nickBox').classList.remove('hide');$('an').focus();return}
+    await afterLogin()}catch(x){$('am').textContent=errKo(x)}}
+async function saveNick(){
+  const n=keyOf($('an').value);if(!n){$('am').textContent=ERR.bad_name;return}
+  $('ns').disabled=true;$('am').textContent='저장 중...';
+  try{const d=await A('/nick',{name:n});me.name=d.name;saveMe();await afterLogin()}catch(x){$('am').textContent=errKo(x)}
+  $('ns').disabled=false}
+async function startRun(){runTok=null;if(!ONLINE)return;try{runTok=(await A('/start',{})).run}catch(e){}}
 function localBoard(){try{return JSON.parse(localStorage.getItem('pcs-rank')||'[]')}catch(e){return[]}}
 async function submitScore(name,sc){
   if(!ONLINE){const b=localBoard(),e=b.find(x=>x.name===name);if(e){if(sc>e.score)e.score=sc}else b.push({name,score:sc});b.sort((x,y)=>y.score-x.score);try{localStorage.setItem('pcs-rank',JSON.stringify(b.slice(0,50)))}catch(er){}return}
   if(!me)throw new Error('login');
-  const t=await idToken(),u=DB_URL+'/scores/'+me.uid+'.json?auth='+encodeURIComponent(t),old=await J(u);
-  if(!old||sc>old.score)await J(u,{method:'PUT',body:JSON.stringify({name:me.name,score:sc})});
+  return A('/score',{score:sc,run:runTok});
 }
 async function loadBoard(){
-  if(!ONLINE)return localBoard().slice(0,10);
-  const d=await J(DB_URL+'/scores.json?orderBy='+encodeURIComponent('"score"')+'&limitToLast=10')||{};
-  return Object.values(d).sort((a,b)=>b.score-a.score);
+  if(!ONLINE)return{top:localBoard().slice(0,10),me:null};
+  return A('/rank');
 }
 async function showRank(mine,fail){
   state='rank';$('ov').classList.add('hide');$('auth').classList.add('hide');$('rank').classList.remove('hide');
-  $('rs').textContent=(fail?'⚠ 점수 등록에 실패했어요 · ':'')+(ONLINE?'온라인 랭킹 TOP 10':'이 기기 랭킹 TOP 10 (온라인 미연결)');
+  const head=ONLINE?'온라인 랭킹 TOP 10':'이 기기 랭킹 TOP 10 (온라인 미연결)';
+  $('rs').textContent=(fail?'⚠ '+fail+' · ':'')+head;
   const ol=$('rl');ol.textContent='불러오는 중...';
-  try{const b=await loadBoard();ol.textContent='';if(!b.length){ol.textContent='아직 기록이 없어요';return}
-    b.forEach((r,i)=>{const d=document.createElement('div'),a=document.createElement('span'),s=document.createElement('b');d.className='rk'+(r.name===mine?' me':'');a.textContent=(i+1)+'. '+r.name;s.textContent=r.score+'층';d.appendChild(a);d.appendChild(s);ol.appendChild(d)})
+  try{const b=await loadBoard();ol.textContent='';
+    if(b.me)$('rs').textContent=(fail?'⚠ '+fail+' · ':'')+head+' · 내 순위 '+b.me.rank+'위 ('+b.me.score+'층)';
+    if(!b.top.length){ol.textContent='아직 기록이 없어요';return}
+    b.top.forEach((r,i)=>{const d=document.createElement('div'),a=document.createElement('span'),s=document.createElement('b');d.className='rk'+(r.me||(!ONLINE&&r.name===mine)?' me':'');a.textContent=(i+1)+'. '+r.name;s.textContent=r.score+'층';d.appendChild(a);d.appendChild(s);ol.appendChild(d)})
   }catch(e){ol.textContent='랭킹을 불러오지 못했어요'}}
-function refreshReg(){$('nm').style.display=ONLINE?'none':'';$('rg').textContent=ONLINE?(me?me.name+' 님으로 등록':'로그인하고 등록'):'랭킹 등록'}
-function refreshAcc(){$('acc').classList.toggle('hide',!ONLINE);$('acc').textContent=me?'👤 '+me.name+' · 로그아웃':'로그인 / 회원가입'}
-function openAuth(){state='auth';$('ov').classList.add('hide');$('auth').classList.remove('hide');$('am').textContent=''}
+function refreshReg(){$('nm').style.display=ONLINE?'none':'';$('rg').textContent=ONLINE?(me&&me.name?me.name+' 님으로 등록':'로그인하고 등록'):'랭킹 등록'}
+function refreshAcc(){$('acc').classList.toggle('hide',!ONLINE);$('acc').textContent=me&&me.name?'👤 '+me.name+' · 로그아웃':'구글로 로그인'}
+function openAuth(){state='auth';$('ov').classList.add('hide');$('auth').classList.remove('hide');$('am').textContent='';
+  const needNick=me&&!me.name;$('nickBox').classList.toggle('hide',!needNick);$('gbtn').classList.toggle('hide',!!needNick);
+  if(!needNick)initGIS().then(()=>{$('gbtn').textContent='';google.accounts.id.renderButton($('gbtn'),{theme:'filled_blue',size:'large',shape:'pill',text:'continue_with',locale:'ko',width:260})}).catch(()=>{$('am').textContent='구글 로그인을 불러오지 못했어요'})}
 function closeAuth(){$('auth').classList.add('hide');if(pendingSubmit){pendingSubmit=false;state='over';$('ov').classList.remove('hide')}else goHome()}
-async function doAuth(signup){
-  const e=$('ae').value.trim(),p=$('ap').value,n=keyOf($('an').value);
-  if(!e||!p){$('am').textContent='이메일과 비밀번호를 입력해 주세요';return}
-  if(signup&&!n){$('am').textContent='닉네임을 입력해 주세요 (한글·영문·숫자 8자 이내)';return}
-  $('am').textContent='처리 중...';$('al').disabled=$('as').disabled=true;
-  try{me=signup?await signUp(e,p,n):await signIn(e,p);saveMe();
-    if(pendingSubmit){pendingSubmit=false;let bad=false;try{await submitScore(me.name,score)}catch(x){bad=true}showRank(me.name,bad)}else goHome();
-  }catch(x){$('am').textContent=errKo(x.message)}
-  $('al').disabled=$('as').disabled=false}
+async function afterLogin(){refreshAcc();refreshReg();
+  if(pendingSubmit){pendingSubmit=false;let fail=null;try{await submitScore(me.name,score)}catch(x){fail=errKo(x)}showRank(me.name,fail)}else goHome()}
 $('b3').addEventListener('click',()=>showRank());
 $('rk').addEventListener('click',goHome);
-$('al').addEventListener('click',()=>doAuth(false));$('as').addEventListener('click',()=>doAuth(true));$('ax').addEventListener('click',closeAuth);
-$('acc').addEventListener('click',()=>{if(me){me=null;saveMe();refreshAcc();refreshReg()}else{pendingSubmit=false;openAuth()}});
+$('ns').addEventListener('click',saveNick);$('an').addEventListener('keydown',e=>{if(e.key==='Enter')saveNick()});
+$('ax').addEventListener('click',closeAuth);
+$('acc').addEventListener('click',()=>{if(me&&me.name){me=null;saveMe();try{google.accounts.id.disableAutoSelect()}catch(e){}refreshAcc();refreshReg()}else{pendingSubmit=false;openAuth()}});
 $('rg').addEventListener('click',async()=>{
-  if(ONLINE){if(!me){pendingSubmit=true;openAuth();return}
-    $('rg').disabled=true;let bad=false;try{await submitScore(me.name,score)}catch(e){bad=true}$('rg').disabled=false;$('reg').classList.add('hide');showRank(me.name,bad);return}
+  if(ONLINE){if(!me||!me.name){pendingSubmit=true;openAuth();return}
+    $('rg').disabled=true;let fail=null;try{await submitScore(me.name,score)}catch(e){fail=errKo(e)}$('rg').disabled=false;$('reg').classList.add('hide');showRank(me.name,fail);return}
   const n=keyOf($('nm').value)||'익명';try{localStorage.setItem('pcs-name',n)}catch(e){}
   $('rg').disabled=true;try{await submitScore(n,score)}catch(e){}$('rg').disabled=false;$('reg').classList.add('hide');showRank(n)});
 goHome();
