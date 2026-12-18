@@ -240,7 +240,7 @@ $('hm').addEventListener('click',goHome);$('bk').addEventListener('click',goHome
 // ===== 랭킹 / 계정 (Vercel 서버) =====
 // 온라인 랭킹을 쓰려면 구글 OAuth 클라이언트 ID를 넣으세요. (Vercel 환경 변수 GOOGLE_CLIENT_ID와 같은 값)
 // 비워두면 이 기기에만 저장되는 랭킹으로 동작해요.
-const GOOGLE_CLIENT_ID='',API='/api',ONLINE=!!GOOGLE_CLIENT_ID;
+const GOOGLE_CLIENT_ID='1083361586246-e0jm6sju2on07inns5e0t47avltpd51q.apps.googleusercontent.com',API='/api',ONLINE=!!GOOGLE_CLIENT_ID;
 let me=null,pendingSubmit=false,runTok=null,gisReady=null;
 try{me=JSON.parse(localStorage.getItem('pcs-session')||'null')}catch(e){}
 const saveMe=()=>{try{me?localStorage.setItem('pcs-session',JSON.stringify(me)):localStorage.removeItem('pcs-session')}catch(e){}};
